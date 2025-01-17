@@ -16,7 +16,7 @@ A ROS 2 camera driver using Video4Linux2 (V4L2).
 
 The package should work with any camera that properly supports V4L2,
 which for instance should include most USB cameras. A good way to
-check your camera is to install the `v4l2-utils` package (on Debian
+check your camera is to install the [v4l-utils](https://linuxtv.org/wiki/index.php/V4l-utils) package (on Debian
 based systems), and run the `v4l2-compliance` tool. If that reports
 no, or limited amounts of, failures or warnings, you should be good to
 go.
