@@ -15,6 +15,8 @@
 #include "v4l2_camera/parameters.hpp"
 
 #include <string>
+#include <iomanip>
+#include <sstream>
 
 #include "v4l2_camera/fourcc.hpp"
 
@@ -111,6 +113,24 @@ void Parameters::declareFormatParameters(V4l2CameraDevice const & device)
   declareParameter<std::vector<int64_t>>(
     "image_size", {640, 480}, "Image width & height",
     image_sizes_constraints.str());
+
+  //// frame_rate
+  auto available_intervals = device.getAvailableFrameIntervals();
+  if (!available_intervals.empty()) {
+    // Create description of available frame rates
+    auto fps_constraints = std::ostringstream{};
+    fps_constraints << "Available frame rates: ";
+    for (const auto& interval : available_intervals) {
+      fps_constraints << std::fixed << std::setprecision(2) << interval.fps() << " ";
+    }
+    
+    declareParameter("frame_rate", 30.0, 
+                    "Desired frame rate in fps", 
+                    fps_constraints.str());
+  } else {
+    declareParameter("frame_rate", 30.0, 
+                    "Desired frame rate in fps");
+  }
 }
 
 void Parameters::declareControlParameters(V4l2CameraDevice const & device)

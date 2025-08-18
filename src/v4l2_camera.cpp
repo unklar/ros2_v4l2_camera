@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include <cv_bridge/cv_bridge.hpp>
+#include <cv_bridge/cv_bridge.h>
 #include <sensor_msgs/image_encodings.hpp>
 
 #include "v4l2_camera/fourcc.hpp"
@@ -153,6 +153,10 @@ void V4L2Camera::applyParameters()
   auto image_size = parameters_.getImageSize();
   requestImageSize(image_size);
 
+  // Frame rate
+  auto frame_rate = parameters_.getFrameRate();
+  requestFrameRate(frame_rate);
+
   // Control parameters
   auto control_parameters = parameters_.getControlParameters();
   for (auto const & param : control_parameters) {
@@ -227,6 +231,8 @@ bool V4L2Camera::handleParameter(rclcpp::Parameter const & param)
     auto success = requestImageSize(param.as_integer_array());
     camera_->start();
     return success;
+  } else if (param.get_name() == "frame_rate") {
+    return requestFrameRate(param.as_double());
   } else if (param.get_name() == "camera_info_url") {
     auto camera_info_url = param.as_string();
     if (cinfo_->validateURL(camera_info_url)) {
@@ -278,6 +284,18 @@ bool V4L2Camera::requestImageSize(std::vector<int64_t> const & size)
   dataFormat.width = size[0];
   dataFormat.height = size[1];
   return camera_->requestDataFormat(dataFormat);
+}
+
+bool V4L2Camera::requestFrameRate(double fps)
+{
+  if (!camera_->setFrameRate(fps)) {
+    RCLCPP_ERROR(get_logger(), "Failed to set frame rate to %f fps", fps);
+    return false;
+  }
+  
+  auto current = camera_->getCurrentFrameInterval();
+  RCLCPP_INFO(get_logger(), "Frame rate set to %f fps", current.fps());
+  return true;
 }
 
 sensor_msgs::msg::Image::UniquePtr V4L2Camera::convert(sensor_msgs::msg::Image const & img) const

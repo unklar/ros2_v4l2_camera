@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <linux/videodev2.h>
 
 #include <algorithm>
 #include <map>
@@ -563,4 +564,110 @@ V4l2CameraDevice::monotonic_to_realtime(rclcpp::Time const & timestamp) const
 
   return rclcpp::Time{timestamp.nanoseconds() +
     monotonic_realtime_diff.count()};
+}
+
+std::vector<V4l2CameraDevice::FrameInterval> V4l2CameraDevice::getAvailableFrameIntervals() const
+{
+  std::vector<FrameInterval> intervals;
+  
+  v4l2_frmivalenum frmival = {};
+  frmival.pixel_format = cur_data_format_.pixelFormat;
+  frmival.width = cur_data_format_.width;
+  frmival.height = cur_data_format_.height;
+  frmival.index = 0;
+  
+  while (0 == ioctl(fd_, VIDIOC_ENUM_FRAMEINTERVALS, &frmival)) {
+    if (frmival.type == V4L2_FRMIVAL_TYPE_DISCRETE) {
+      intervals.push_back({frmival.discrete.numerator, frmival.discrete.denominator});
+    } else if (frmival.type == V4L2_FRMIVAL_TYPE_STEPWISE) {
+      // Add min, max, and some intermediate step values
+      intervals.push_back({frmival.stepwise.min.numerator, frmival.stepwise.min.denominator});
+      intervals.push_back({frmival.stepwise.max.numerator, frmival.stepwise.max.denominator});
+      
+      // Add some intermediate values based on step
+      auto step_num = frmival.stepwise.step.numerator;
+      auto step_den = frmival.stepwise.step.denominator;
+      if (step_num > 0 && step_den > 0) {
+        for (uint32_t num = frmival.stepwise.min.numerator + step_num; 
+             num < frmival.stepwise.max.numerator; 
+             num += step_num) {
+          intervals.push_back({num, frmival.stepwise.min.denominator});
+        }
+      }
+    } else if (frmival.type == V4L2_FRMIVAL_TYPE_CONTINUOUS) {
+      // For continuous, just add min and max
+      intervals.push_back({frmival.stepwise.min.numerator, frmival.stepwise.min.denominator});
+      intervals.push_back({frmival.stepwise.max.numerator, frmival.stepwise.max.denominator});
+    }
+    frmival.index++;
+  }
+  
+  return intervals;
+}
+
+bool V4l2CameraDevice::setFrameInterval(const FrameInterval& interval)
+{
+  v4l2_streamparm streamparm = {};
+  streamparm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+  
+  if (-1 == ioctl(fd_, VIDIOC_G_PARM, &streamparm)) {
+    RCLCPP_ERROR(rclcpp::get_logger("v4l2_camera"), 
+                 "Failed to get stream parameters: %s", strerror(errno));
+    return false;
+  }
+  
+  if (!(streamparm.parm.capture.capability & V4L2_CAP_TIMEPERFRAME)) {
+    RCLCPP_WARN(rclcpp::get_logger("v4l2_camera"), 
+                "Device does not support frame rate control");
+    return false;
+  }
+  
+  streamparm.parm.capture.timeperframe.numerator = interval.numerator;
+  streamparm.parm.capture.timeperframe.denominator = interval.denominator;
+  
+  if (-1 == ioctl(fd_, VIDIOC_S_PARM, &streamparm)) {
+    RCLCPP_ERROR(rclcpp::get_logger("v4l2_camera"), 
+                 "Failed to set frame rate: %s", strerror(errno));
+    return false;
+  }
+  
+  RCLCPP_INFO(rclcpp::get_logger("v4l2_camera"), 
+              "Frame rate set to %f fps (interval: %u/%u)", 
+              interval.fps(), interval.numerator, interval.denominator);
+  
+  return true;
+}
+
+bool V4l2CameraDevice::setFrameRate(double fps)
+{
+  // Find closest supported frame interval
+  auto intervals = getAvailableFrameIntervals();
+  if (intervals.empty()) {
+    // Try setting directly if no discrete intervals available
+    FrameInterval interval = {1, static_cast<uint32_t>(fps)};
+    return setFrameInterval(interval);
+  }
+  
+  // Find closest match
+  auto closest = std::min_element(intervals.begin(), intervals.end(),
+    [fps](const FrameInterval& a, const FrameInterval& b) {
+      return std::abs(a.fps() - fps) < std::abs(b.fps() - fps);
+    });
+    
+  return setFrameInterval(*closest);
+}
+
+V4l2CameraDevice::FrameInterval V4l2CameraDevice::getCurrentFrameInterval() const
+{
+  v4l2_streamparm streamparm = {};
+  streamparm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+  
+  if (-1 == ioctl(fd_, VIDIOC_G_PARM, &streamparm)) {
+    RCLCPP_ERROR(rclcpp::get_logger("v4l2_camera"), 
+                 "Failed to get stream parameters: %s", strerror(errno));
+    return {1, 30}; // Default fallback
+  }
+  
+  return {streamparm.parm.capture.timeperframe.numerator, 
+          streamparm.parm.capture.timeperframe.denominator};
 }

@@ -156,6 +156,12 @@ publishes images as `sensor_msgs/Image` messages.
 
     Width and height of the image.
 
+* `frame_rate` - `double`, default: `30.0`
+
+    The desired frame rate in frames per second. The driver will 
+    select the closest supported frame rate. Use `v4l2-ctl --list-frameintervals` 
+    to see available frame rates for your camera.
+
 * Camera Control Parameters
 
     Camera controls, such as brightness, contrast, white balance, etc,

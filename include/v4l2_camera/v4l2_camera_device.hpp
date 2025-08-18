@@ -70,6 +70,24 @@ public:
 
   std::string getCameraName();
 
+  // Frame interval (framerate) support
+  struct FrameInterval
+  {
+    uint32_t numerator;
+    uint32_t denominator;
+    double fps() const { return static_cast<double>(denominator) / numerator; }
+  };
+
+  // Query available frame intervals for current format
+  std::vector<FrameInterval> getAvailableFrameIntervals() const;
+
+  // Set frame interval (framerate)
+  bool setFrameInterval(const FrameInterval& interval);
+  bool setFrameRate(double fps);
+
+  // Get current frame interval
+  FrameInterval getCurrentFrameInterval() const;
+
   sensor_msgs::msg::Image::UniquePtr capture();
 
 private:

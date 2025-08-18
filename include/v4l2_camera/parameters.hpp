@@ -76,6 +76,7 @@ public:
 
   std::string getPixelFormat() const {return getValue<std::string>("pixel_format");}
   std::vector<int64_t> getImageSize() const {return getValue<std::vector<int64_t>>("image_size");}
+  double getFrameRate() const {return getValue<double>("frame_rate");}
 
   std::vector<rclcpp::Parameter> getControlParameters() const
   {
