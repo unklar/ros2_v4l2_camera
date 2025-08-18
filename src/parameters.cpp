@@ -64,7 +64,7 @@ void Parameters::declareFormatParameters(V4l2CameraDevice const & device)
   }
   auto str = pixel_format_constraints.str();
   str = str.substr(0, str.size() - 2);
-  declareParameter("pixel_format", "YUYV", "Pixel format (FourCC)", str);
+  declareParameter("pixel_format", "MJPG", "Pixel format (FourCC). Currently supported: \"YUYV\", \"UYVY\", \"GREY\", or \"MJPG\"", str);
 
   //// image_size
   using ImageSize = std::vector<int64_t>;

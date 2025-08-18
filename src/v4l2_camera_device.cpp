@@ -28,6 +28,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/image_encodings.hpp>
 
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/core/mat.hpp>
+
 #include "v4l2_camera/fourcc.hpp"
 
 using v4l2_camera::V4l2CameraDevice;
@@ -251,6 +254,22 @@ Image::UniquePtr V4l2CameraDevice::capture()
     img->encoding = sensor_msgs::image_encodings::YUV422;
   } else if (cur_data_format_.pixelFormat == V4L2_PIX_FMT_GREY) {
     img->encoding = sensor_msgs::image_encodings::MONO8;
+  } else if (cur_data_format_.pixelFormat == V4L2_PIX_FMT_MJPEG) {
+    // Decode MJPEG using OpenCV
+    cv::Mat mjpeg_data(1, cur_data_format_.imageByteSize, CV_8UC1, buffer.start);
+    cv::Mat decoded_image = cv::imdecode(mjpeg_data, cv::IMREAD_COLOR);
+
+    if (decoded_image.empty()) {
+      RCLCPP_ERROR(rclcpp::get_logger("v4l2_camera"), "Failed to decode MJPEG image.");
+      return nullptr;
+    }
+
+    // Update image message with decoded data
+    img->data.assign(decoded_image.data, decoded_image.data + decoded_image.total() * decoded_image.elemSize());
+    img->width = decoded_image.cols;
+    img->height = decoded_image.rows;
+    img->step = decoded_image.step;
+    img->encoding = sensor_msgs::image_encodings::BGR8;
   } else {
     RCLCPP_WARN(
       rclcpp::get_logger("v4l2_camera"),
